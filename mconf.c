@@ -22,6 +22,7 @@
 #include <unistd.h>
 #include <locale.h>
 
+#define BUFSIZE 524288
 #define LKC_DIRECT_LINK
 #include "lkc.h"
 
@@ -29,19 +30,17 @@ static char menu_backtitle[128];
 static const char mconf_readme[] = N_(
 "Overview\n"
 "--------\n"
-"Some kernel features may be built directly into the kernel.\n"
-"Some may be made into loadable runtime modules.  Some features\n"
-"may be completely removed altogether.  There are also certain\n"
-"kernel parameters which are not really features, but must be\n"
-"entered in as decimal or hexadecimal numbers or possibly text.\n"
+"Some Ultra distro features may be built directly into the image.\n"
+"Some may be made into installable ipkg packages. Some features\n"
+"may be completely removed altogether.\n"
 "\n"
 "Menu items beginning with [*], <M> or [ ] represent features\n"
-"configured to be built in, modularized or removed respectively.\n"
-"Pointed brackets <> represent module capable features.\n"
+"configured to be included, built as package or removed respectively.\n"
+"Pointed brackets <> represent packaging capable features.\n"
 "\n"
 "To change any of these features, highlight it with the cursor\n"
-"keys and press <Y> to build it in, <M> to make it a module or\n"
-"<N> to removed it.  You may also press the <Space Bar> to cycle\n"
+"keys and press <Y> to include it, <M> to make it a package or\n"
+"<N> to remove it.  You may also press the <Space Bar> to cycle\n"
 "through the available options (ie. Y->N->M->Y).\n"
 "\n"
 "Some additional keyboard hints:\n"
@@ -115,7 +114,7 @@ static const char mconf_readme[] = N_(
 "-----------------------------\n"
 "Menuconfig supports the use of alternate configuration files for\n"
 "those who, for various reasons, find it necessary to switch\n"
-"between different kernel configurations.\n"
+"between different Ultra distro configurations.\n"
 "\n"
 "At the end of the main menu you will find two options.  One is\n"
 "for saving the current configuration to a file of your choosing.\n"
@@ -148,7 +147,7 @@ static const char mconf_readme[] = N_(
 "\n"
 "Optional personality available\n"
 "------------------------------\n"
-"If you prefer to have all of the kernel options listed in a single\n"
+"If you prefer to have all of the build options listed in a single\n"
 "menu, rather than the default multimenu hierarchy, run the menuconfig\n"
 "with MENUCONFIG_MODE environment variable set to single_menu. Example:\n"
 "\n"
@@ -164,9 +163,9 @@ menu_instructions[] = N_(
 	"Arrow keys navigate the menu.  "
 	"<Enter> selects submenus --->.  "
 	"Highlighted letters are hotkeys.  "
-	"Pressing <Y> includes, <N> excludes, <M> modularizes features.  "
+	"Pressing <Y> includes, <N> excludes, <M> builds as package.  "
 	"Press <Esc><Esc> to exit, <?> for Help, </> for Search.  "
-	"Legend: [*] built-in  [ ] excluded  <M> module  < > module capable"),
+	"Legend: [*] built-in  [ ] excluded  <M> package  < > package capable"),
 radiolist_instructions[] = N_(
 	"Use the arrow keys to navigate this window or "
 	"press the hotkey of the item you wish to select "
@@ -183,21 +182,21 @@ inputbox_instructions_string[] = N_(
 	"Please enter a string value. "
 	"Use the <TAB> key to move from the input field to the buttons below it."),
 setmod_text[] = N_(
-	"This feature depends on another which has been configured as a module.\n"
-	"As a result, this feature will be built as a module."),
+	"This feature depends on another which has been configured as a package.\n"
+	"As a result, this feature will be built as a package."),
 nohelp_text[] = N_(
-	"There is no help available for this kernel option.\n"),
+	"There is no help available for this config option.\n"),
 load_config_text[] = N_(
 	"Enter the name of the configuration file you wish to load.  "
 	"Accept the name shown to restore the configuration you "
 	"last retrieved.  Leave blank to abort."),
 load_config_help[] = N_(
 	"\n"
-	"For various reasons, one may wish to keep several different kernel\n"
+	"For various reasons, one may wish to keep several different Ultra Distro\n"
 	"configurations available on a single machine.\n"
 	"\n"
-	"If you have saved a previous configuration in a file other than the\n"
-	"kernel's default, entering the name of the file here will allow you\n"
+	"If you have saved a previous configuration in a file other than\n"
+	"Ultra Distro's default, entering the name of the file here will allow you\n"
 	"to modify that configuration.\n"
 	"\n"
 	"If you are uncertain, then you have probably never used alternate\n"
@@ -207,7 +206,7 @@ save_config_text[] = N_(
 	"as an alternate.  Leave blank to abort."),
 save_config_help[] = N_(
 	"\n"
-	"For various reasons, one may wish to keep different kernel\n"
+	"For various reasons, one may wish to keep different Ultra Distro\n"
 	"configurations available on a single machine.\n"
 	"\n"
 	"Entering a file name here will allow you to later retrieve, modify\n"
@@ -256,10 +255,10 @@ search_help[] = N_(
 	"          USB$ => find all CONFIG_ symbols ending with USB\n"
 	"\n");
 
-static char buf[4096], *bufptr = buf;
-static char input_buf[4096];
+static char buf[BUFSIZE], *bufptr = buf;
+static char input_buf[BUFSIZE];
 static char filename[PATH_MAX+1] = ".config";
-static char *args[1024], **argptr = args;
+static char *args[BUFSIZE], **argptr = args;
 static int indent;
 static struct termios ios_org;
 static int rows = 0, cols = 0;
@@ -267,6 +266,7 @@ static struct menu *current_menu;
 static int child_count;
 static int do_resize;
 static int single_menu_mode;
+static char pwd[MAX_PATH_LENGTH];
 
 static void conf(struct menu *menu);
 static void conf_choice(struct menu *menu);
@@ -325,7 +325,7 @@ static void cprint_init(void)
 	memset(args, 0, sizeof(args));
 	indent = 0;
 	child_count = 0;
-	cprint("./scripts/kconfig/lxdialog/lxdialog");
+	cprint(pwd);
 	cprint("--backtitle");
 	cprint(menu_backtitle);
 }
@@ -406,6 +406,7 @@ static void get_symbol_str(struct gstr *r, struct symbol *sym)
 	                               sym_get_string_value(sym));
 	for_all_prompts(sym, prop)
 		get_prompt_str(r, prop);
+
 	hit = false;
 	for_all_properties(sym, prop, P_SELECT) {
 		if (!hit) {
@@ -417,9 +418,27 @@ static void get_symbol_str(struct gstr *r, struct symbol *sym)
 	}
 	if (hit)
 		str_append(r, "\n");
+
+	hit = false;
+	for_all_properties(sym, prop, P_DESELECT) {
+		if (!hit) {
+			str_append(r, "  Deselects: ");
+			hit = true;
+		} else
+			str_printf(r, " && ");
+		expr_gstr_print(prop->expr, r);
+	}
+	if (hit)
+		str_append(r, "\n");
+
 	if (sym->rev_dep.expr) {
 		str_append(r, "  Selected by: ");
 		expr_gstr_print(sym->rev_dep.expr, r);
+		str_append(r, "\n");
+	}
+	if (sym->rev_dep_inv.expr) {
+		str_append(r, "  Deselected by: ");
+		expr_gstr_print(sym->rev_dep_inv.expr, r);
 		str_append(r, "\n");
 	}
 	str_append(r, "\n\n");
@@ -739,6 +758,8 @@ static void conf(struct menu *menu)
 		if (menu == &rootmenu) {
 			cprint(":");
 			cprint("--- ");
+			cprint("D");
+			cprint(_("    Reset to defaults"));
 			cprint("L");
 			cprint(_("    Load an Alternate Configuration File"));
 			cprint("S");
@@ -784,6 +805,9 @@ static void conf(struct menu *menu)
 				break;
 			case 's':
 				conf_string(submenu);
+				break;
+			case 'D':
+				conf_reset();
 				break;
 			case 'L':
 				conf_load();
@@ -844,16 +868,54 @@ static void show_helptext(const char *title, const char *text)
 	show_textbox(title, text, 0, 0);
 }
 
+/*
+ * process_help()
+ *	Substitutes the list tag in help with the appropriate list.
+ */
+static void process_help(char *list, char *help)
+{
+        char temp[MAX_NAME_LENGTH];
+	int index;
+        struct symbol *temp_sym;
+
+	if (help[0] != '<' || strchr(help, '>') == NULL) {
+                if (strlen(help) > MAX_HELP_LENGTH) {
+                        fprintf(stderr, _("ERROR: Help text length more than %d characters.\n"), MAX_HELP_LENGTH);
+                        exit(1);
+                }
+                snprintf(list, MAX_HELP_LENGTH, "%s", help);
+                return;
+        }
+
+	for (index = 1; help[index] != '>' && index < MAX_NAME_LENGTH; index++) {
+		temp[index-1] = help[index];
+	}
+	temp[index-1] = '\0';
+
+        temp_sym = sym_find(temp);
+        if (!temp_sym) {
+                fprintf(stderr,_("Error: List %s not defined\n"), temp);
+                exit(1);
+        }
+        if (strlen(list) + strlen(sym_get_string_value(temp_sym) + strlen("Available options : ")) > MAX_HELP_LENGTH) {
+                fprintf(stderr,_("Error: Help text + list length more than %d characters.\n"), MAX_HELP_LENGTH);
+                exit(1);
+        }
+        snprintf(list, MAX_HELP_LENGTH, "%sAvailable options : %s\n", strchr(help, '>')+1, sym_get_string_value(temp_sym));
+}
+
 static void show_help(struct menu *menu)
 {
 	struct gstr help = str_new();
 	struct symbol *sym = menu->sym;
+        char list[MAX_HELP_LENGTH];
 
 	if (sym->help)
 	{
 		if (sym->name) {
+			process_help(list, sym->help);
 			str_printf(&help, "CONFIG_%s:\n\n", sym->name);
-			str_append(&help, _(sym->help));
+			str_append(&help, _(list));
 			str_append(&help, "\n");
 		}
 	} else {
@@ -884,6 +946,7 @@ static void conf_choice(struct menu *menu)
 	const char *prompt = menu_get_prompt(menu);
 	struct menu *child;
 	struct symbol *active;
+	struct property *prop;
 	int stat;
 
 	active = sym_get_choice_value(menu->sym);
@@ -916,6 +979,13 @@ static void conf_choice(struct menu *menu)
 		case 0:
 			if (sscanf(input_buf, "%p", &child) != 1)
 				break;
+			
+			if (sym_get_tristate_value(child->sym) != yes) {
+				for_all_properties(menu->sym, prop, P_RESET) {
+					if (expr_calc_value(prop->visible.expr) != no)
+						conf_reset();
+				}
+			}
 			sym_set_tristate_value(child->sym, yes);
 			return;
 		case 1:
@@ -949,6 +1019,7 @@ static void conf_string(struct menu *menu)
 			cprint(_(inputbox_instructions_hex));
 			break;
 		case S_STRING:
+		case S_UQSTRING:
 			cprint(_(inputbox_instructions_string));
 			break;
 		default:
@@ -962,7 +1033,7 @@ static void conf_string(struct menu *menu)
 		case 0:
 			if (sym_set_string_value(menu->sym, input_buf))
 				return;
-			show_textbox(NULL, _("You have made an invalid entry."), 5, 43);
+			show_textbox(NULL, _("Symbol is overriden or you have made an invalid entry."), 5, 66);
 			break;
 		case 1:
 			show_help(menu);
@@ -1018,7 +1089,7 @@ static void conf_save(void)
 		case 0:
 			if (!input_buf[0])
 				return;
-			if (!conf_write(input_buf))
+			if (!conf_write(input_buf, 0))
 				return;
 			show_textbox(NULL, _("Can't create file!  Probably a nonexistent directory."), 5, 60);
 			break;
@@ -1044,6 +1115,13 @@ int main(int ac, char **av)
 	char *mode;
 	int stat;
 
+	if (readlink("/proc/self/exe", pwd, MAX_PATH_LENGTH) == -1) {
+		fprintf(stderr,_("Failed to get current working dir! Operating on /proc/self/exe\n"));
+	}
+
+	int len = strlen(pwd);
+	strcpy(&pwd[len - 5], "lxdialog");
+
 	setlocale(LC_ALL, "");
 	bindtextdomain(PACKAGE, LOCALEDIR);
 	textdomain(PACKAGE);
@@ -1051,9 +1129,9 @@ int main(int ac, char **av)
 	conf_parse(av[1]);
 	conf_read(NULL);
 
-	sym = sym_lookup("KERNELRELEASE", 0);
+	sym = sym_lookup("NSSDISTROVERSION", 0);
 	sym_calc_value(sym);
-	sprintf(menu_backtitle, _("Linux Kernel v%s Configuration"),
+	sprintf(menu_backtitle, _("Ultra Distro %s Configuration"), 
 		sym_get_string_value(sym));
 
 	mode = getenv("MENUCONFIG_MODE");
@@ -1070,29 +1148,46 @@ int main(int ac, char **av)
 	do {
 		cprint_init();
 		cprint("--yesno");
-		cprint(_("Do you wish to save your new kernel configuration?"));
+		cprint(_("Do you wish to save your new Ultra Distro configuration?"));
 		cprint("5");
 		cprint("60");
 		stat = exec_conf();
 	} while (stat < 0);
 
-	if (stat == 0) {
-		if (conf_write(NULL)) {
+	if (stat != 0) {
+                fprintf(stderr, _("\n"
+                        "Your configuration changes were NOT saved."
+                        "\n"));
+		return 0;
+	}
+		
+	if (av[2] && strcmp(av[2], "ultra") == 0) {
+		if (conf_write(NULL, 1)) { /* Passing 1 as the second parameter will result in the generation of side files */
 			fprintf(stderr, _("\n\n"
-				"Error during writing of the kernel configuration.\n"
-				"Your kernel configuration changes were NOT saved."
+				"Error during writing of the Ultra Distro configuration.\n"
+				"Your configuration changes were NOT saved."
 				"\n\n"));
 			return 1;
+		} else {
+		        printf(_("\n"
+        		        "*** End of Ultra Distro configuration.\n"
+               			"*** Execute 'make' to build the Ultra Distro or try 'make help'."
+		                "\n")); 
+			return 0;
 		}
-		printf(_("\n\n"
-			"*** End of Linux kernel configuration.\n"
-			"*** Execute 'make' to build the kernel or try 'make help'."
-			"\n\n"));
 	} else {
-		fprintf(stderr, _("\n\n"
-			"Your kernel configuration changes were NOT saved."
-			"\n\n"));
+                if (conf_write(NULL, 0)) { /* Passing 0 makes it behave Normal */
+                        fprintf(stderr, _("\n\n"
+                                "Error during writing of the Ultra Distro configuration.\n"
+                                "Your configuration changes were NOT saved."
+                                "\n\n"));
+                        return 1;
+                } else {
+                        printf(_("\n"
+                                "*** End of Ultra Distro configuration.\n"
+                                "*** Execute 'make' to build the Ultra Distro or try 'make help'."
+                                "\n"));
+                        return 0;
+                }
 	}
-
-	return 0;
 }

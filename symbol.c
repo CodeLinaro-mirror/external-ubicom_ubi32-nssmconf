@@ -54,17 +54,10 @@ void sym_init(void)
 
 	uname(&uts);
 
-	sym = sym_lookup("ARCH", 0);
+	sym = sym_lookup("NSSDISTROVERSION", 0);
 	sym->type = S_STRING;
 	sym->flags |= SYMBOL_AUTO;
-	p = getenv("ARCH");
-	if (p)
-		sym_add_default(sym, p);
-
-	sym = sym_lookup("KERNELRELEASE", 0);
-	sym->type = S_STRING;
-	sym->flags |= SYMBOL_AUTO;
-	p = getenv("KERNELRELEASE");
+	p = getenv("NSSDISTROVERSION");
 	if (p)
 		sym_add_default(sym, p);
 
@@ -81,8 +74,11 @@ enum symbol_type sym_get_type(struct symbol *sym)
 	if (type == S_TRISTATE) {
 		if (sym_is_choice_value(sym) && sym->visible == yes)
 			type = S_BOOLEAN;
+/* tristate always enabled */
+#if 0
 		else if (modules_val == no)
 			type = S_BOOLEAN;
+#endif
 	}
 	return type;
 }
@@ -100,6 +96,8 @@ const char *sym_type_name(enum symbol_type type)
 		return "hex";
 	case S_STRING:
 		return "string";
+	case S_UQSTRING:
+		return "uq_string";
 	case S_UNKNOWN:
 		return "unknown";
 	case S_OTHER:
@@ -194,6 +192,7 @@ static void sym_calc_visibility(struct symbol *sym)
 {
 	struct property *prop;
 	tristate tri;
+	int deselected = 0;
 
 	/* any prompt visible? */
 	tri = no;
@@ -201,13 +200,17 @@ static void sym_calc_visibility(struct symbol *sym)
 		prop->visible.tri = expr_calc_value(prop->visible.expr);
 		tri = E_OR(tri, prop->visible.tri);
 	}
-	if (tri == mod && (sym->type != S_TRISTATE || modules_val == no))
+	if (tri == mod && (sym->type != S_TRISTATE))
 		tri = yes;
+	if (sym->rev_dep_inv.expr && (expr_calc_value(sym->rev_dep_inv.expr) == yes)) {
+		tri = no;
+		deselected = 1;
+	}
 	if (sym->visible != tri) {
 		sym->visible = tri;
 		sym_set_changed(sym);
 	}
-	if (sym_is_choice_value(sym))
+	if (sym_is_choice_value(sym) || deselected)
 		return;
 	tri = no;
 	if (sym->rev_dep.expr)
@@ -278,6 +281,7 @@ void sym_calc_value(struct symbol *sym)
 	case S_INT:
 	case S_HEX:
 	case S_STRING:
+	case S_UQSTRING:
 		newval = symbol_empty.curr;
 		break;
 	case S_BOOLEAN:
@@ -303,6 +307,8 @@ void sym_calc_value(struct symbol *sym)
 		if (sym_is_choice_value(sym) && sym->visible == yes) {
 			prop = sym_get_choice_prop(sym);
 			newval.tri = (prop_get_symbol(prop)->curr.val == sym) ? yes : no;
+		} else if (sym->rev_dep_inv.expr && (expr_calc_value(sym->rev_dep_inv.expr) == yes)) {
+			newval.tri = no;
 		} else if (E_OR(sym->visible, sym->rev_dep.tri) != no) {
 			sym->flags |= SYMBOL_WRITE;
 			if (sym_has_value(sym))
@@ -326,6 +332,7 @@ void sym_calc_value(struct symbol *sym)
 	case S_STRING:
 	case S_HEX:
 	case S_INT:
+	case S_UQSTRING:
 		if (sym->visible != no) {
 			sym->flags |= SYMBOL_WRITE;
 			if (sym_has_value(sym)) {
@@ -354,6 +361,7 @@ void sym_calc_value(struct symbol *sym)
 
 	if (memcmp(&oldval, &sym->curr, sizeof(oldval)))
 		sym_set_changed(sym);
+
 	if (modules_sym == sym)
 		modules_val = modules_sym->curr.tri;
 
@@ -487,6 +495,7 @@ bool sym_string_valid(struct symbol *sym, const char *str)
 
 	switch (sym->type) {
 	case S_STRING:
+	case S_UQSTRING:
 		return true;
 	case S_INT:
 		ch = *str++;
@@ -531,6 +540,7 @@ bool sym_string_within_range(struct symbol *sym, const char *str)
 
 	switch (sym->type) {
 	case S_STRING:
+	case S_UQSTRING:
 		return sym_string_valid(sym, str);
 	case S_INT:
 		if (!sym_string_valid(sym, str))
@@ -566,11 +576,37 @@ bool sym_string_within_range(struct symbol *sym, const char *str)
 	}
 }
 
+/*
+ * from_board()
+ *      Returns False if the config is outside of board menu. Else it returns True.
+ */
+bool from_board(struct property *prop)
+{
+	struct menu *menu = prop->menu;
+	while(menu) {
+		if (menu->prompt && strncmp(menu->prompt->text, "Board", 5) == 0) {
+			return true;
+		}
+		menu = menu->parent;
+	}
+	return false;
+}
+
 bool sym_set_string_value(struct symbol *sym, const char *newval)
 {
 	const char *oldval;
 	char *val;
-	int size;
+	int size, count = 0;
+	struct property *prop;
+
+	/*
+	 * Return False if the symbol is overridden by the board.
+	 */
+        for_all_prompts(sym, prop) {
+		if (prop->visible.tri != 0 && from_board(prop) && strcmp(sym_get_string_value(sym), newval) != 0) {
+			return false;
+		}
+        }
 
 	switch (sym->type) {
 	case S_BOOLEAN:
@@ -805,7 +841,7 @@ struct symbol *sym_check_deps(struct symbol *sym)
 		goto out;
 
 	for (prop = sym->prop; prop; prop = prop->next) {
-		if (prop->type == P_CHOICE || prop->type == P_SELECT)
+		if (prop->type == P_CHOICE || prop->type == P_SELECT || prop->type == P_DESELECT)
 			continue;
 		sym2 = sym_check_expr_deps(prop->visible.expr);
 		if (sym2)
@@ -873,6 +909,8 @@ const char *prop_get_type_name(enum prop_type type)
 		return "choice";
 	case P_SELECT:
 		return "select";
+	case P_DESELECT:
+		return "deselect";
 	case P_RANGE:
 		return "range";
 	case P_UNKNOWN:
