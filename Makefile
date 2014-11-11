@@ -13,6 +13,11 @@
 #
 # FreeBSD
 export CFLAGS+=-DKBUILD_NO_NLS
+BIN := bin
+MD := mkdir
+CP := cp
+RM := rm
+SED := sed
 
 conf-objs	:= conf.o zconf.tab.o
 mconf-objs	:= mconf.o zconf.tab.o
@@ -22,20 +27,30 @@ clean-files	:= lkc_defs.h qconf.moc .tmp_qtcheck \
 
 INSTALL_PROGRAM := install -D
 
-all: conf mconf lxdialog/lxdialog
-	mv conf bin/nss_conf
-	mv mconf bin/nss_mconf
+all: $(BIN)/nss_mconf $(BIN)/nss_conf $(BIN)/nss_lxdialog
+
+$(BIN)/nss_mconf: mconf
+	$(MD) -p $(BIN)
+	$(CP) $< $@
+
+$(BIN)/nss_conf: conf
+	$(MD) -p $(BIN)
+	$(CP) $< $@
+
+$(BIN)/nss_lxdialog: lxdialog/lxdialog
+	$(MD) -p $(BIN)
+	$(CP) $< $@
 
 lxdialog/lxdialog:
 	$(MAKE) -C lxdialog
-	cp lxdialog/lxdialog bin/nss_lxdialog
 
 conf: $(conf-objs)
+
 mconf: $(mconf-objs)
 
 clean:
-	rm -f *.o $(clean-files)
-	rm -f bin/*
+	$(RM) -f *.o $(clean-files) mconf conf
+	$(RM) -f bin/*
 	$(MAKE) -C lxdialog clean
 
 zconf.tab.o: lex.zconf.c zconf.hash.c confdata.c
@@ -43,19 +58,19 @@ zconf.tab.o: lex.zconf.c zconf.hash.c confdata.c
 kconfig_load.o: lkc_defs.h
 
 lkc_defs.h: $(src)/lkc_proto.h
-	sed < $< > $@ 's/P(\([^,]*\),.*/#define \1 (\*\1_p)/'
+	$(SED) < $< > $@ 's/P(\([^,]*\),.*/#define \1 (\*\1_p)/'
 
 zconf.tab.c: zconf.y
 lex.zconf.c: zconf.l
 zconf.hash.c: zconf.gperf
 
 %.tab.c: %.y
-	cp $@_shipped $@ || bison -l -b $* -p $(notdir $*) $<
+	$(CP) $@_shipped $@ || bison -l -b $* -p $(notdir $*) $<
 
 lex.%.c: %.l
-	cp $@_shipped $@ || flex -L -P$(notdir $*) -o$@ $<
+	$(CP) $@_shipped $@ || flex -L -P$(notdir $*) -o$@ $<
 
 %.hash.c: %.gperf
-	cp $@_shipped $@ || gperf < $< > $@
+	$(CP) $@_shipped $@ || gperf < $< > $@
 
 .PHONY: all clean
