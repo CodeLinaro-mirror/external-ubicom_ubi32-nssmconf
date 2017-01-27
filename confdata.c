@@ -414,9 +414,16 @@ int find_num_dep(struct symbol *sym)
 {
 	int count = 0;
 	struct property *prop;
+	struct symbol *prop_sym;
 
 	for_all_properties(sym, prop, P_SELECT) {
-			count++;
+		if ((prop->expr) && (prop->expr->type == E_SYMBOL)) {
+			prop_sym = sym_find(prop->expr->left.sym->name);
+			if ((prop_sym) && (*sym_get_string_value(prop_sym) != 'y')) {
+				continue;
+			}
+		}
+		count++;
 	}
 
 	return count;
