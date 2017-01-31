@@ -552,7 +552,7 @@ int main(int ac, char **av)
 			exit(0);
 		}
 	}
-  	name = av[i];
+	name = av[i++];
 	if (!name) {
 		printf(_("%s: Kconfig file missing\n"), av[0]);
 	}
@@ -603,7 +603,7 @@ int main(int ac, char **av)
 		conf_cnt = 0;
 		check_conf(&rootmenu);
 	} while (conf_cnt);
-	if (av[2] && strcmp(av[2], "ultra") == 0) {
+	if (av[i] && strcmp(av[i], "ultra") == 0) {
 		if (conf_write(NULL, 1)) { /* Passing 1 as the second parameter will result in the generation of side files */
 			fprintf(stderr, _("\n*** Error during writing of the build configuration.\n\n"));
 			return 1;
