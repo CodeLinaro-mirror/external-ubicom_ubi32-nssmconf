@@ -829,7 +829,7 @@ struct symbol *sym_check_deps(struct symbol *sym)
 	struct property *prop;
 
 	if (sym->flags & SYMBOL_CHECK) {
-		printf("Warning! Found recursive dependency: %s", sym->name);
+		printf("Error: Found recursive dependency: %s", sym->name);
 		return sym;
 	}
 	if (sym->flags & SYMBOL_CHECKED)
@@ -853,15 +853,24 @@ struct symbol *sym_check_deps(struct symbol *sym)
 			goto out;
 	}
 out:
-	if (sym2) {
-		printf(" %s", sym->name);
-		if (sym2 == sym) {
-			printf("\n");
-			sym2 = NULL;
-		}
+	if (!sym2) {
+		sym->flags &= ~SYMBOL_CHECK;
+		return sym2;
 	}
-	sym->flags &= ~SYMBOL_CHECK;
-	return sym2;
+
+	/*
+	 * This symbol is involved in the path of circular dependency, print it.
+	 */
+	printf(" %s", sym->name);
+
+	/*
+	 * We have reached the point of circular dependency, print a line
+	 * break and exit program.
+	 */
+	if (sym2 == sym) {
+		printf("\n");
+		exit(EXIT_FAILURE);
+	}
 }
 
 struct property *prop_alloc(enum prop_type type, struct symbol *sym)
