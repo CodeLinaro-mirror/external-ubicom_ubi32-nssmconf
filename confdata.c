@@ -1,4 +1,20 @@
 /*
+ **************************************************************************
+ * Copyright (c) 2018, The Linux Foundation. All rights reserved.
+ * Permission to use, copy, modify, and/or distribute this software for
+ * any purpose with or without fee is hereby granted, provided that the
+ * above copyright notice and this permission notice appear in all copies.
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT
+ * OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ **************************************************************************
+ */
+
+/*
  * Copyright (C) 2002 Roman Zippel <zippel@linux-m68k.org>
  * Released under the terms of the GNU GPL v2.0.
  */
@@ -21,6 +37,8 @@
 #define CONFIG_H_PATH 	   "./config/config.h"
 #define CONFIG_MK_PATH 	   "./config/config.mk"
 #define CONFIG_INC_PATH    "./config/config.inc"
+
+#define ENABLE_HOME_DEFCONFIG_CHECK 0
 
 /*
  *  Structure that holds the details of the chosen packages
@@ -271,6 +289,7 @@ int conf_read_simple(const char *name, int load_config)
 	FILE *defaults = NULL;
 	struct symbol *sym;
 	int i;
+#if (ENABLE_HOME_DEFCONFIG_CHECK)
 	char *home_dir = getenv("HOME");
 	char *default_config_path = NULL;
 
@@ -286,6 +305,7 @@ int conf_read_simple(const char *name, int load_config)
 					printf("# using buildsystem predefines from %s\n", default_config_path);
 			free(default_config_path);
 	}
+#endif
 
 	if(load_config){
 		if (name) {
