@@ -12,7 +12,8 @@
 # Platform specific fixes
 #
 # FreeBSD
-export CFLAGS+=-DKBUILD_NO_NLS
+REL_DATE := $(shell date +%Y-%m-%d)
+export CFLAGS+=-DKBUILD_NO_NLS -DBUILDATE=\"$(REL_DATE)\"
 BIN := bin
 MD := mkdir
 CP := cp

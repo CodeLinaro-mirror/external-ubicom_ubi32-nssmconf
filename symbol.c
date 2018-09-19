@@ -584,8 +584,13 @@ bool from_board(struct property *prop)
 {
 	struct menu *menu = prop->menu;
 	while(menu) {
-		if (menu->prompt && strncmp(menu->prompt->text, "Board", 5) == 0) {
-			return true;
+		if (menu->prompt) {
+			if (strncmp(menu->prompt->text, "SoC", 3) == 0) {
+				return true;
+			}
+			if (strncmp(menu->prompt->text, "Board", 5) == 0) {
+				return true;
+			}
 		}
 		menu = menu->parent;
 	}

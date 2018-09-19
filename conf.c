@@ -555,7 +555,10 @@ int main(int ac, char **av)
 	name = av[i++];
 	if (!name) {
 		printf(_("%s: Kconfig file missing\n"), av[0]);
+		exit(2);
 	}
+	printf("%s: %s\n", av[0], BUILDATE);
+
 	conf_parse(name);
 	//zconfdump(stdout);
 	switch (input_mode) {

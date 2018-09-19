@@ -1015,7 +1015,10 @@ int conf_write(const char *name, bool genSF)
 					fprintf(h, "\n/* %s */\n#define %s %s\n", sym->prop->text, sym->name, uq_str);
 					fprintf(inc, "\n/* %s */\n#define %s %s\n", sym->prop->text, sym->name, uq_str);
 
-					if ((strncmp(sym->name, "ARCH_EXT", 8) == 0 || strncmp(sym->name, "AP_BOARD_NAME", 13) == 0) && strlen(uq_str) != 0) {
+					if ((strncmp(sym->name, "ARCH_EXT", 8) == 0 ||
+					     strncmp(sym->name, "AP_BOARD_NAME", 13) == 0 ||
+					     strncmp(sym->name, "AP_SOC_NAME", 11) == 0)
+					    && strlen(uq_str) != 0) {
 						fprintf(mk, "\n# %s\n%s = 1\n", sym->prop->text, uq_str);
 						fprintf(h, "\n/* %s */\n#define %s 1\n", sym->prop->text, uq_str);
 						fprintf(inc, "\n/* %s */\n#define %s 1\n", sym->prop->text, uq_str);
