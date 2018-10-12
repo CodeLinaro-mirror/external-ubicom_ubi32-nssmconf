@@ -1118,6 +1118,7 @@ int main(int ac, char **av)
 	if (readlink("/proc/self/exe", pwd, MAX_PATH_LENGTH) == -1) {
 		fprintf(stderr,_("Failed to get current working dir! Operating on /proc/self/exe\n"));
 	}
+	printf("%s: %s\n", av[0], BUILDATE);
 
 	int len = strlen(pwd);
 	strcpy(&pwd[len - 5], "lxdialog");
