@@ -77,7 +77,7 @@ static char *fgets_check_stream(char *s, int size, FILE *stream)
 	return ret;
 }
 
-static void conf_askvalue(struct symbol *sym, const char *def)
+static int conf_askvalue(struct symbol *sym, const char *def)
 {
 	enum symbol_type type = sym_get_type(sym);
 	tristate val;
@@ -90,9 +90,7 @@ static void conf_askvalue(struct symbol *sym, const char *def)
 
 	if (!sym_is_changable(sym)) {
 		printf("%s\n", def);
-		line[0] = '\n';
-		line[1] = 0;
-		return;
+		return 0;
 	}
 
 	switch (input_mode) {
@@ -102,23 +100,23 @@ static void conf_askvalue(struct symbol *sym, const char *def)
 	case set_random:
 		if (sym_has_value(sym)) {
 			printf("%s\n", def);
-			return;
+			return 0;
 		}
 		break;
 	case ask_new:
 	case ask_silent:
 		if (sym_has_value(sym)) {
 			printf("%s\n", def);
-			return;
+			return 0;
 		}
 		check_stdin();
 	case ask_all:
 		fflush(stdout);
 		fgets_check_stream(line, 128, stdin);
-		return;
+		return 1;
 	case set_default:
 		printf("%s\n", def);
-		return;
+		return sym_string_within_range(sym, def);
 	default:
 		break;
 	}
@@ -129,7 +127,7 @@ static void conf_askvalue(struct symbol *sym, const char *def)
 	case S_STRING:
 	case S_UQSTRING:
 		printf("%s\n", def);
-		return;
+		return 1;
 	default:
 		;
 	}
@@ -180,9 +178,10 @@ static void conf_askvalue(struct symbol *sym, const char *def)
 		break;
 	}
 	printf("%s", line);
+	return 1;
 }
 
-int conf_string(struct menu *menu)
+static int conf_string(struct menu *menu)
 {
 	struct symbol *sym = menu->sym;
 	const char *def, *help;
@@ -193,7 +192,8 @@ int conf_string(struct menu *menu)
 		def = sym_get_string_value(sym);
 		if (sym_get_string_value(sym))
 			printf("[%s] ", def);
-		conf_askvalue(sym, def);
+		if (!conf_askvalue(sym, def))
+			return 0;
 		switch (line[0]) {
 		case '\n':
 			break;
@@ -250,7 +250,8 @@ static int conf_sym(struct menu *menu)
 		if (sym->help)
 			printf("/?");
 		printf("] ");
-		conf_askvalue(sym, sym_get_string_value(sym));
+		if (!conf_askvalue(sym, sym_get_string_value(sym)))
+			return 1;
 		strip(line);
 
 		switch (line[0]) {
@@ -493,13 +494,17 @@ static void check_conf(struct menu *menu)
 
 	sym = menu->sym;
 	if (sym && !sym_has_value(sym)) {
-		if (sym_is_changable(sym) ||
+	    if (sym_is_changable(sym) ||
 		    (sym_is_choice(sym) && sym_get_tristate_value(sym) == yes)) {
+		if (input_mode == set_default) {
+			conf_cnt--;
+		} else {
 			if (!conf_cnt++)
 				printf(_("*\n* Restart config...\n*\n"));
 			rootEntry = menu_get_parent_menu(menu);
 			conf(rootEntry);
 		}
+	    }
 	}
 
 	for (child = menu->list; child; child = child->next)
@@ -605,7 +610,10 @@ int main(int ac, char **av)
 	do {
 		conf_cnt = 0;
 		check_conf(&rootmenu);
-	} while (conf_cnt);
+	} while (conf_cnt > 0);
+
+	if (conf_cnt < 0)
+		return conf_cnt;
 	if (av[i] && strcmp(av[i], "ultra") == 0) {
 		if (conf_write(NULL, 1)) { /* Passing 1 as the second parameter will result in the generation of side files */
 			fprintf(stderr, _("\n*** Error during writing of the build configuration.\n\n"));
