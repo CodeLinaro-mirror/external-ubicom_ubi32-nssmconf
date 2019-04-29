@@ -1162,7 +1162,7 @@ int main(int ac, char **av)
 		return 0;
 	}
 		
-	if (av[2] && strcmp(av[2], "ultra") == 0) {
+	if (av[2]) {
 		if (conf_write(NULL, 1)) { /* Passing 1 as the second parameter will result in the generation of side files */
 			fprintf(stderr, _("\n\n"
 				"Error during writing of the Ultra Distro configuration.\n"

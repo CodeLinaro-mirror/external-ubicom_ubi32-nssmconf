@@ -614,7 +614,7 @@ int main(int ac, char **av)
 
 	if (conf_cnt < 0)
 		return conf_cnt;
-	if (av[i] && strcmp(av[i], "ultra") == 0) {
+	if (av[i]) {
 		if (conf_write(NULL, 1)) { /* Passing 1 as the second parameter will result in the generation of side files */
 			fprintf(stderr, _("\n*** Error during writing of the build configuration.\n\n"));
 			return 1;
